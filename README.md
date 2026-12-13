@@ -2,6 +2,8 @@
 
 Browser-style tabs and side-by-side split panels for Roam Research. Tabs sit directly inside Roam's topbar so you can keep pages and zoomed blocks open without giving up vertical space, and open multiple pages next to each other whenever you need to compare, reference, or draft across notes.
 
+https://github.com/user-attachments/assets/20cf4b2a-6acf-4a2e-a769-3b8d0ec211b1
+
 ![Zoomed-in view of pill tabs and the new-tab button in Roam's topbar](https://github.com/harpreetchima/roam-tabs-and-panels/raw/main/screenshots/tabs-topbar.png)
 
 ## What to Expect
