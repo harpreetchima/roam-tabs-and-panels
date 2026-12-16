@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased](https://github.com/harpreetchima/roam-tabs-and-panels/compare/v0.10.2...main)
+
+## 0.10.2 - 2026-12-16
+
+### Fixed
+
+- In offline graphs, opening a page creates a tab. Following a link updates the active tab, and Ctrl/Cmd-click or middle-click opens a new one.
+- Offline graphs now restore your open tabs, split panels and focused panel when you reload Roam. No setup is needed.
+- In offline graphs, selecting a **Find or Create** result in a split panel keeps Daily Notes open on the left.
+- Disabling or reloading the extension removes its tab bars, menus and split panels even if Roam has already closed the editor.
+- Closing the last split restores the previous column layout, including custom widths set by your theme.
+
+[Compare 0.10.1 and 0.10.2](https://github.com/harpreetchima/roam-tabs-and-panels/compare/v0.10.1...v0.10.2)
+
 ## 0.10.1
 
 ### Fixed

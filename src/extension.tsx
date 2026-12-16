@@ -21,7 +21,7 @@ import { closeTabContextMenu, showTabContextMenu } from "./contextMenu";
 import { insertionCaret, resolveTabInsert, resolveTabMove, type Placement } from "./tabOrder";
 import { isSplitResizing, onSplitResizeEnd } from "./split/resizeState";
 import { activeTabDrag, endTabDrag, registerStripDropHandler, startTabDrag } from "./split/edgeDrop";
-import { closeTab, openTab } from "./tabMotion";
+import { closeTab, openTab, type TabMotion } from "./tabMotion";
 
 let root: ReactDOM.Root | null = null;
 let el: HTMLElement | null = null;
@@ -376,7 +376,7 @@ export function TabStrip({ tabs, currentTab, paneId, resolveIcon }: {
   // tabs. A tab whose page changed swaps its node (new key) and a strip bound to
   // another pane swaps them all; neither is an open or a close, so neither moves.
   const settled = useRef<{ paneId: string; nodes: HTMLElement[] }>();
-  const motions = useRef(new Set<Animation>());
+  const motions = useRef(new Set<TabMotion>());
 
   useLayoutEffect(() => {
     const strip = container.current;
@@ -387,7 +387,7 @@ export function TabStrip({ tabs, currentTab, paneId, resolveIcon }: {
     if (!before || before.paneId !== paneId) return;
     const opened = nodes.filter((node) => !before.nodes.includes(node));
     const closed = before.nodes.filter((node) => !nodes.includes(node));
-    const run = (motion: Animation | undefined) => {
+    const run = (motion: TabMotion | undefined) => {
       if (!motion) return;
       motions.current.add(motion);
       const forget = () => { motions.current.delete(motion); };

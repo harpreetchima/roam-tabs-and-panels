@@ -8,7 +8,8 @@ import { activeTab, type Pane, type Workspace } from "./model";
 import { attachView, checkpointViews } from "./views";
 import { closeTabContextMenu } from "../contextMenu";
 import { isSplitResizing, setSplitResizing } from "./resizeState";
-import { trackPaneWidth } from "./widthSync";
+import { disposePaneWidths, trackPaneWidth } from "./widthSync";
+import { restoreGridColumns, setGridColumns } from "./grid";
 import { applyTopbar, paneTracks, scheduleTopbarSync, syncTopbar, unwatchTopbar, watchTopbar } from "./topbar";
 import { trackMouseHistory } from "./mouseHistory";
 import { endTabDrag } from "./edgeDrop";
@@ -143,7 +144,7 @@ function Splitter({panes, index}: {panes: Pane[]; index: number}) {
     drag.current = undefined;
     if (current) {
       endDrag(current, () => {
-        if (main && visible) main.style.gridTemplateColumns = columns(state.panes.map(p => p.fr));
+        if (main && visible) setGridColumns(main.style, columns(state.panes.map(p => p.fr)));
       });
     }
   }, [signature]);
@@ -204,7 +205,7 @@ function Splitter({panes, index}: {panes: Pane[]; index: number}) {
       active.el.style.transform = "";
       // Use the measured widths as weights so the tracks still fill if a sidebar
       // or the viewport changes size while the pointer is held.
-      main.style.gridTemplateColumns = columns(adjust(active.widths, active.appliedDelta));
+      setGridColumns(main.style, columns(adjust(active.widths, active.appliedDelta)));
       scheduleFrame();
     });
   }
@@ -219,7 +220,7 @@ function Splitter({panes, index}: {panes: Pane[]; index: number}) {
       : undefined;
     endDrag(current, current.active ? () => {
       if (main && visible) {
-        main.style.gridTemplateColumns = columns(next || state.panes.map(p => p.fr));
+        setGridColumns(main.style, columns(next || state.panes.map(p => p.fr)));
       }
     } : undefined);
     if (next) setPaneWidths(ids, next);
@@ -342,9 +343,9 @@ function paint() {
   visible = wide;
   main.classList.toggle("rt-split", wide);
   if (wide) {
-    if (!isSplitResizing()) main.style.gridTemplateColumns = columns(state.panes.map(p => p.fr));
+    if (!isSplitResizing()) setGridColumns(main.style, columns(state.panes.map(p => p.fr)));
   } else {
-    main.style.gridTemplateColumns = "";
+    restoreGridColumns();
     if (state.focusedPaneId !== state.nativePaneId) markPane(state.nativePaneId);
   }
   // Place the headers beside Roam's topbar controls before the split's first frame.
@@ -354,9 +355,9 @@ function paint() {
 
 export function disposeSplit() {
   endTabDrag();
-  cancelActiveDrag?.();
   if (visible) checkpointViews();
   visible = false;
+  cancelActiveDrag?.();
   setSplitResizing(false);
   cancelAnimationFrame(focusFrame);
   focusFrame = 0;
@@ -368,12 +369,18 @@ export function disposeSplit() {
   main?.removeEventListener("pointerdown", focusFromEvent, true);
   main?.removeEventListener("focusin", focusFromEvent, true);
   main?.classList.remove("rt-split");
-  if (main) main.style.gridTemplateColumns = "";
+  restoreGridColumns();
   if (host) closeTabContextMenu();
-  root?.unmount(); root = null;
-  host?.remove(); host = null;
-  shield = null;
-  main = null;
+  try {
+    root?.unmount();
+  } finally {
+    root = null;
+    host?.remove();
+    host = null;
+    shield = null;
+    main = null;
+    disposePaneWidths();
+  }
 }
 
 export function renderSplit(next: Workspace) {

@@ -237,6 +237,13 @@ function stop() {
   columns.clear();
 }
 
+// Fallback if a React unmount fails before every pane's effect has run.
+export function disposePaneWidths() {
+  if (!surfaces.size) return;
+  surfaces.clear();
+  stop();
+}
+
 /** Keep an embedded pane's reading column in step with the native pane's page width. */
 export function trackPaneWidth(pane: HTMLElement, wrapper: HTMLElement, article: HTMLElement) {
   const surface: Surface = {pane, wrapper, article, applied: EMPTY};

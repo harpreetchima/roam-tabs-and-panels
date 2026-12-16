@@ -1,4 +1,5 @@
 import { attachLinkRouter, BLOCK_BULLET_SELECTOR, isPageUid, ZOOM_PATH_SELECTOR, type LinkOpen } from "../links";
+import { parseRoamRoute } from "../routes";
 import { isNewTabSearchRow } from "../split/search";
 import { isAutoFocusNewTab } from "../config";
 
@@ -40,18 +41,6 @@ const NON_NAVIGATION_SELECTOR = [
 export function isNavigationTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return !target.closest(NON_NAVIGATION_SELECTOR) && !!target.closest(NAVIGATION_TARGET_SELECTOR);
-}
-
-function routeUid(hash: string): string | undefined {
-  const parts = hash.replace(/^#\/?/, "").split("/");
-  try {
-    const graph = decodeURIComponent(parts[1] || "");
-    if (parts[0] === "app" && graph === window.roamAlphaAPI.graph.name && parts[2] === "page") {
-      return decodeURIComponent((parts[3] || "").split("?")[0]) || undefined;
-    }
-  } catch {
-    // An incomplete or malformed hash represents no active page.
-  }
 }
 
 /**
@@ -126,7 +115,7 @@ export function initNavigationTracking(
     const newTab = modifiedClick;
     if (newTab) consumedThisPress = true;
     clearIntent();
-    onNavigate(routeUid(hash), newTab);
+    onNavigate(parseRoamRoute(hash)?.uid, newTab);
   };
 
   // Window capture runs ahead of every Roam listener, including document-level ones.
@@ -140,7 +129,7 @@ export function initNavigationTracking(
       // Only the zoomed block's own breadcrumb, the first in the main view, maps
       // onto the route; a page route's breadcrumbs belong to its references.
       const body = path.closest(".roam-body-main");
-      const uid = routeUid(window.location.hash);
+      const uid = parseRoamRoute(window.location.hash)?.uid;
       return body && uid && body.querySelector(ZOOM_PATH_SELECTOR) === path && !isPageUid(uid) ? uid : undefined;
     },
     open: (uid, how, item) => {

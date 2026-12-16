@@ -35,6 +35,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Test the extension
+        run: node --test tests/*.test.mjs
+
       - name: Verify Roam Depot artifacts
         run: |
           test -s extension.js

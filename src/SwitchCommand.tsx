@@ -84,9 +84,11 @@ function SwitchCommand({ tabs, currentTab, paneId }: { tabs: Tab[]; currentTab?:
   const listRef = useRef<HTMLUListElement | null>(null);
   // The click that follows a drop must not also select the item under the pointer.
   const suppressClick = useRef(false);
+  const releaseClick = useRef<ReturnType<typeof setTimeout>>();
   const endDrag = () => {
     suppressClick.current = true;
-    setTimeout(() => { suppressClick.current = false; }, 0);
+    clearTimeout(releaseClick.current);
+    releaseClick.current = setTimeout(() => { suppressClick.current = false; }, 0);
     setDrag(null);
   };
   const searching = query.length > 0;
@@ -94,7 +96,10 @@ function SwitchCommand({ tabs, currentTab, paneId }: { tabs: Tab[]; currentTab?:
   useEffect(() => {
     const unsubscribe = globalSwitchCommandOperator.listen(setOpen);
     setOpen(globalSwitchCommandOperator.isOpen);
-    return unsubscribe;
+    return () => {
+      clearTimeout(releaseClick.current);
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {

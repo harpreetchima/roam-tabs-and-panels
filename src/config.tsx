@@ -8,6 +8,7 @@ import { renderSplit, focusPaneElement, panesFit, splitVisible } from "./split/L
 import { activeTab as selected, paneById, mirror, normalizeWorkspace, relabel, remember, replacePane,
   ROUTE_FIELDS, routedPane, routeTab, splitPane, stepHistory, withoutPane, withoutTab, type Pane, type SplitSide, type Workspace } from "./split/model";
 import type { LinkOpen } from "./links";
+import { parseRoamRoute } from "./routes";
 import { forgetPositions, nativeScrollTop, releaseForPromotion, restoreNative, restoreNativeScroll } from "./split/views";
 import { cancelNewTabSearch, isSearchResultTarget, openNewTabSearch, trackSearchPicks, type SearchGesture } from "./split/search";
 import { globalSwitchCommandOperator, renderSwitchCommand } from "./SwitchCommand";
@@ -71,10 +72,11 @@ const FOCUS_HOLD_MS = 1500;
 const RELABEL_MS = 100;
 let searchPick: SearchPick | undefined;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
+const searchRetries = new Set<() => void>();
 let restoring: Restore | undefined;
 let focusHold: { paneId: string; until: number } | undefined;
 let stopSearchPicks = () => {};
-let identity = { uid: "", admin: false, key: "" };
+let tabStorage = { key: "", fallbackKey: "", useSettings: false };
 const metrics = { renders: 0, writes: 0, navigations: 0, lookups: 0 };
 
 function report(error: unknown) {
@@ -90,12 +92,13 @@ function writeSetting(key: string, value: any) {
 }
 
 function readSavedState() {
-  if (identity.admin) {
-    return API.settings.get(identity.key) || API.settings.get(Keys.Tabs);
+  const { key, fallbackKey, useSettings } = tabStorage;
+  if (useSettings) {
+    return (key && API.settings.get(key)) || (fallbackKey && API.settings.get(fallbackKey));
   }
-  if (identity.uid && preferences[Keys.ClientCanSaveConfig]) {
+  if (key && preferences[Keys.ClientCanSaveConfig]) {
     try {
-      const saved = localStorage.getItem(identity.key);
+      const saved = localStorage.getItem(key);
       if (saved) return JSON.parse(saved);
     } catch (error) { report(error); }
   }
@@ -103,7 +106,7 @@ function readSavedState() {
 }
 
 function canPersist(): boolean {
-  return !!identity.uid && (identity.admin || !!preferences[Keys.ClientCanSaveConfig]);
+  return !!tabStorage.key && (tabStorage.useSettings || !!preferences[Keys.ClientCanSaveConfig]);
 }
 
 function scheduleSave() {
@@ -112,20 +115,20 @@ function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = undefined;
   // localStorage is synchronous and cheap; write collaborator state immediately so a
-  // fast refresh or tab close cannot drop it. Admin settings sync through Roam, so
+  // fast refresh or tab close cannot drop it. Roam settings writes are async, so
   // those coalesce and are also flushed on pagehide and unload.
-  if (!identity.admin) { writeLocalSnapshot(); return; }
+  if (!tabStorage.useSettings) { writeLocalSnapshot(); return; }
   saveTimer = setTimeout(() => { saveTimer = undefined; void flushTabs().catch(report); }, 150);
 }
 
 function writeLocalSnapshot() {
   const snapshot = pendingSave;
-  if (!snapshot || identity.admin) return;
+  if (!snapshot || tabStorage.useSettings) return;
   pendingSave = undefined;
   const serialized = JSON.stringify(snapshot);
   if (serialized === lastSaved) return;
   try {
-    localStorage.setItem(identity.key, serialized);
+    localStorage.setItem(tabStorage.key, serialized);
     lastSaved = serialized;
     metrics.writes++;
   } catch (error) {
@@ -143,7 +146,7 @@ export function flushTabs(): Promise<void> {
   saveTimer = undefined;
   if (saveInFlight) return saveInFlight;
   const api = API;
-  const target = { ...identity };
+  const target = tabStorage;
   saveInFlight = (async () => {
     while (pendingSave) {
       const snapshot = pendingSave;
@@ -151,7 +154,7 @@ export function flushTabs(): Promise<void> {
       const serialized = JSON.stringify(snapshot);
       if (serialized === lastSaved) continue;
       try {
-        if (target.admin) await api.settings.set(target.key, snapshot);
+        if (target.useSettings) await api.settings.set(target.key, snapshot);
         else localStorage.setItem(target.key, serialized);
         lastSaved = serialized;
         metrics.writes++;
@@ -241,10 +244,18 @@ export function initConfig(extensionAPI: RoamExtensionAPI) {
   stopSearchPicks = trackSearchPicks(onSearchPick, onSearchOther);
   preferences = {};
   for (const key of Object.values(Keys)) preferences[key] = API.settings.get(key);
-  const user = (window.roamAlphaAPI as any).user;
-  const uid = user?.uid?.() || "";
-  const admin = user?.isAdmin?.() ?? false;
-  identity = { uid, admin, key: `${admin ? Keys.Tabs : Keys.ClientConfig}-${uid}` };
+  const { graph, user } = window.roamAlphaAPI;
+  const uid = user?.uid?.();
+  // A local graph has no sharing roles. Its extension settings are scoped to
+  // the graph, so its workspace can survive a missing or changed user UID.
+  const offline = graph?.type === "offline";
+  const hostedAdmin = !offline && (user?.isAdmin?.() ?? false);
+  const personalKey = uid ? `${Keys.Tabs}-${uid}` : "";
+  tabStorage = offline
+    ? { key: Keys.Tabs, fallbackKey: personalKey, useSettings: true }
+    : hostedAdmin
+      ? { key: personalKey, fallbackKey: Keys.Tabs, useSettings: true }
+      : { key: uid ? `${Keys.ClientConfig}-${uid}` : "", fallbackKey: "", useSettings: false };
   const saved = readSavedState();
   state = normalizeWorkspace(saved);
   lastSaved = JSON.stringify(saved);
@@ -276,7 +287,7 @@ export function initConfig(extensionAPI: RoamExtensionAPI) {
       { id: Keys.AutoFocusNewTab, name: "Auto-Focus New Tabs",
         description: "Switch to a tab opened with Ctrl/Cmd+click or middle-click. Turn off to open it in the background.",
         action: { type: "reactComponent", component: AutoFocusSwitch } },
-      ...(admin ? [
+      ...(hostedAdmin ? [
         { id: "Client", name: "Initial Tabs for Visitors", description: "Set initial tabs for collaborators and visitors",
           action: { type: "reactComponent" as const, component: () => <ClientConfig
             selected={normalizeWorkspace(API.settings.get(Keys.ClientConfig)).tabs.map(tab => ({value: tab.uid, label: tab.title}))}
@@ -310,6 +321,7 @@ function resetNavigationQueue() {
 
 function resetSearchRouting() {
   clearSearchPick();
+  for (const cancel of searchRetries) cancel();
   endRestore();
   focusHold = undefined;
 }
@@ -340,7 +352,7 @@ export function stopConfig() {
 
 export async function disposeConfig() {
   stopConfig();
-  await Promise.all([flushOnStop, flushTabs(), ...settingWrites.values()]);
+  await Promise.all([flushOnStop, flushTabs().catch(report), ...settingWrites.values()]);
 }
 
 export function loadTabsFromSettings(): Workspace { return state; }
@@ -762,6 +774,20 @@ function onSearchPick({modified, texts, newTabPane, blockUid}: SearchGesture) {
   }, SAME_ROUTE_MS);
 }
 
+// Settle pending lookups on unload, even if the next load opens the same UID.
+function waitForSearchPage() {
+  return new Promise<boolean>(resolve => {
+    const cancel = () => finish(false);
+    const timer = setTimeout(() => finish(true), 100);
+    function finish(retry: boolean) {
+      clearTimeout(timer);
+      searchRetries.delete(cancel);
+      resolve(retry);
+    }
+    searchRetries.add(cancel);
+  });
+}
+
 async function routeSearch(pick: SearchPick, uid: string, newTab: boolean) {
   // Roam can focus an editor in its native window (a new page's first block) while the
   // graph catches up below; that must not take focus from the pane Search targets.
@@ -773,8 +799,7 @@ async function routeSearch(pick: SearchPick, uid: string, newTab: boolean) {
   let entity = load();
   // A page created from Search can reach the route just before the graph has it.
   for (let tries = 0; !entity && tries < 10; tries++) {
-    await new Promise(resolve => setTimeout(resolve, 100));
-    if (!alive || routeUid !== uid) return;
+    if (!(await waitForSearchPage()) || !alive || routeUid !== uid) return;
     entity = load();
   }
   const pane = paneById(state, pick.paneId);
@@ -802,7 +827,6 @@ function hashOf(url: string | null | undefined) {
   const at = url ? url.indexOf("#") : -1;
   return at < 0 ? "" : url.slice(at);
 }
-const DAILY_NOTES_HASH = /^#\/app\/[^/?]+\/?$/;
 
 // Return Roam's native window to the exact route it showed before the Search pick
 // (Daily Notes, All Pages or a page). Rewriting the URL is not enough: after a
@@ -889,7 +913,7 @@ async function openNative(restore: Restore) {
   const {pick} = restore;
   const main = window.roamAlphaAPI.ui.mainWindow;
   if (pick.route) await main.openBlock({block: {uid: pick.route}});
-  else if (DAILY_NOTES_HASH.test(restore.hash)) await main.openDailyNotes();
+  else if (parseRoamRoute(restore.hash)?.kind === "daily-notes") await main.openDailyNotes();
   // Other global routes (All Pages, Graph Overview) have no API; the URL is all there is.
   else location.replace(location.href.split("#")[0] + restore.hash);
 }
