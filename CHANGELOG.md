@@ -5,6 +5,7 @@
 ### Fixed
 
 - **Copy Page Reference** uses the current title even if the page was renamed while the tab menu was open. If Roam can no longer find the page, you’ll see a warning and your clipboard will stay unchanged.
+- If your browser blocks copying a page or block reference, the extension tries a second way to copy it. You’ll see a warning if both attempts fail.
 
 ## 0.10.2 - 2026-12-16
 

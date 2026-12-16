@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import ReactDOM from "react-dom/client";
 import "./style.less";
 import { Icon, MenuItem, Menu, MenuDivider, Toaster } from "@blueprintjs/core";
-import { copyToClipboard } from "./helper";
+import { cancelPendingCopy, copyToClipboard } from "./clipboard";
 import { referenceMenuItem } from "./tabReference";
 import {
   removeTab,
@@ -208,6 +208,7 @@ function unwatchTopbar() {
 }
 
 export function disposeHorizontalApp() {
+  cancelPendingCopy();
   endTabDrag();
   closeTabContextMenu();
   unwatchTheme();
@@ -243,12 +244,22 @@ export function renderHorizontalApp(tabs: Tab[], currentTab: Tab | undefined, pa
   </>);
 }
 
-function notifyMissingPage() {
+function showCopyWarning(message: string) {
   copyNotices?.show({
     intent: "warning",
     icon: "warning-sign",
-    message: <span role="alert">Page not found. Nothing was copied.</span>,
-  }, "missing-page");
+    message: <span role="alert">{message}</span>,
+  }, "copy-warning");
+}
+
+function notifyMissingPage() {
+  cancelPendingCopy();
+  showCopyWarning("Page not found. Nothing was copied.");
+}
+
+function copyReference(text: string) {
+  copyNotices?.dismiss("copy-warning");
+  void copyToClipboard(text, () => showCopyWarning("Couldn’t copy the reference. Please try again."));
 }
 
 function openInSidebar(uid: string) {
@@ -269,7 +280,7 @@ function TabContextMenu({ tab, count, paneId }: { tab: Tab; count: number; paneI
       {/* Resolved from the UID when chosen, never from a captured position. */}
       <MenuItem text="Close to the Right" onClick={() => removeTabsToTheRightOf(tab.uid, paneId)} disabled={!hasTabsToTheRightOf(tab.uid, paneId)} />
       <MenuDivider />
-      <MenuItem {...referenceMenuItem(tab, copyToClipboard, notifyMissingPage)} />
+      <MenuItem {...referenceMenuItem(tab, copyReference, notifyMissingPage)} />
       <MenuItem text="Open in Sidebar" onClick={() => openInSidebar(tab.uid)} />
       <MenuDivider />
       <MenuItem text={tab.pin ? "Unpin" : "Pin"} onClick={() => toggleTabPin(tab.uid, paneId)} />
