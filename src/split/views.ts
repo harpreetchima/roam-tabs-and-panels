@@ -2,6 +2,7 @@ import { createEmbeddedPage, type EmbeddedPage } from "./embeddedPage";
 import type { Tab } from "../type";
 import { attachPaneRouter } from "./router";
 import type { LinkOpen } from "../links";
+import { parseRoamRoute } from "../routes";
 
 type Editor = {blockUid: string; selection: {start: number; end: number}};
 type Position = {top: number; editor?: Editor};
@@ -173,8 +174,7 @@ export function restoreNative(position: Position | undefined, tab: Tab | undefin
   if (!position || !main || !tab) return;
   const uid = tab.blockUid || tab.uid;
   stopNativeRestore = restore(position, () => nativeScroller(main), main, canFocus, scope => {
-    const route = location.hash.split("/page/")[1]?.split("?")[0];
-    if (route !== encodeURIComponent(uid)) return false;
+    if (parseRoamRoute(location.hash)?.uid !== uid) return false;
     // The hash can settle before Roam replaces the old native article.
     return !!scope.querySelector(`[id^="block-input-"][id*="-${CSS.escape(uid)}-"], [id^="block-input-"][id$="-${CSS.escape(uid)}"]`);
   });

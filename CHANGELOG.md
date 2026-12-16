@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.2
+
+### Fixed
+
+- Tabs now follow navigation in offline graphs. Opening a page gives it a tab, and following a link updates the active tab's title.
+- In offline graphs, choosing a Find or Create result in a split panel keeps Daily Notes open in the left panel.
+
 ## 0.10.1
 
 ### Fixed

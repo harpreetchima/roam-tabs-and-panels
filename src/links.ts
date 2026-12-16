@@ -1,3 +1,4 @@
+import { parseRoamRoute } from "./routes";
 import { SEARCH_ROW, searchBlockUid, searchPageTitle } from "./split/search";
 
 // Resolves the Roam link under a press, for the native window and for embedded
@@ -67,9 +68,8 @@ function hashUid(href: string | null | undefined) {
   try {
     const url = new URL(href, location.href);
     if (url.origin !== location.origin || url.pathname !== location.pathname) return;
-    const match = /^#\/app\/([^/]+)\/page\/([^/?#]+)(?:\?.*)?$/.exec(url.hash);
-    if (match && decodeURIComponent(match[1]) === window.roamAlphaAPI.graph.name) return decodeURIComponent(match[2]);
-  } catch { /* Invalid URLs and percent encoding are not Roam routes. */ }
+    return parseRoamRoute(url.hash)?.uid;
+  } catch { /* Invalid URLs are not Roam routes. */ }
 }
 
 function breadcrumbUid(item: Element, zoomedUid: ZoomedUid) {

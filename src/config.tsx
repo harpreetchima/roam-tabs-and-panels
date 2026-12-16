@@ -8,6 +8,7 @@ import { renderSplit, focusPaneElement, panesFit, splitVisible } from "./split/L
 import { activeTab as selected, paneById, mirror, normalizeWorkspace, relabel, remember, replacePane,
   ROUTE_FIELDS, routedPane, routeTab, splitPane, stepHistory, withoutPane, withoutTab, type Pane, type SplitSide, type Workspace } from "./split/model";
 import type { LinkOpen } from "./links";
+import { parseRoamRoute } from "./routes";
 import { forgetPositions, nativeScrollTop, releaseForPromotion, restoreNative, restoreNativeScroll } from "./split/views";
 import { cancelNewTabSearch, isSearchResultTarget, openNewTabSearch, trackSearchPicks, type SearchGesture } from "./split/search";
 import { globalSwitchCommandOperator, renderSwitchCommand } from "./SwitchCommand";
@@ -802,7 +803,6 @@ function hashOf(url: string | null | undefined) {
   const at = url ? url.indexOf("#") : -1;
   return at < 0 ? "" : url.slice(at);
 }
-const DAILY_NOTES_HASH = /^#\/app\/[^/?]+\/?$/;
 
 // Return Roam's native window to the exact route it showed before the Search pick
 // (Daily Notes, All Pages or a page). Rewriting the URL is not enough: after a
@@ -889,7 +889,7 @@ async function openNative(restore: Restore) {
   const {pick} = restore;
   const main = window.roamAlphaAPI.ui.mainWindow;
   if (pick.route) await main.openBlock({block: {uid: pick.route}});
-  else if (DAILY_NOTES_HASH.test(restore.hash)) await main.openDailyNotes();
+  else if (parseRoamRoute(restore.hash)?.kind === "daily-notes") await main.openDailyNotes();
   // Other global routes (All Pages, Graph Overview) have no API; the URL is all there is.
   else location.replace(location.href.split("#")[0] + restore.hash);
 }
