@@ -2,6 +2,10 @@
 
 ## [Unreleased](https://github.com/harpreetchima/roam-tabs-and-panels/compare/v0.10.2...main)
 
+### Fixed
+
+- **Copy Page Reference** uses the current title even if the page was renamed while the tab menu was open. If Roam can no longer find the page, your clipboard stays unchanged.
+
 ## 0.10.2 - 2026-12-16
 
 ### Fixed
