@@ -26,7 +26,7 @@ import { closeTab, openTab, type TabMotion } from "./tabMotion";
 
 let root: ReactDOM.Root | null = null;
 let el: HTMLElement | null = null;
-let copyNotices: Toaster | null = null;
+const copyNotices = React.createRef<Toaster>();
 let themeObserver: MutationObserver | null = null;
 let themeQuery: MediaQueryList | null = null;
 let themeFrame = 0;
@@ -240,16 +240,17 @@ export function renderHorizontalApp(tabs: Tab[], currentTab: Tab | undefined, pa
   // All panes share this toaster. The topbar root outlives the menu and unmounts on unload.
   root!.render(<>
     <TabStrip tabs={tabs} currentTab={currentTab} paneId={paneId} />
-    <Toaster position="bottom" ref={ref => { copyNotices = ref; }} />
+    <Toaster position="bottom" maxToasts={1} ref={copyNotices} />
   </>);
 }
 
 function showCopyWarning(message: string) {
-  copyNotices?.show({
+  // Let Blueprint assign a fresh key so a retry gets its own timeout and alert.
+  copyNotices.current?.show({
     intent: "warning",
     icon: "warning-sign",
     message: <span role="alert">{message}</span>,
-  }, "copy-warning");
+  });
 }
 
 function notifyMissingPage() {
@@ -258,7 +259,7 @@ function notifyMissingPage() {
 }
 
 function copyReference(text: string) {
-  copyNotices?.dismiss("copy-warning");
+  copyNotices.current?.clear();
   void copyToClipboard(text, () => showCopyWarning("Couldn’t copy the reference. Please try again."));
 }
 
