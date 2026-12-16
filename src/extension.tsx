@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import "./style.less";
-import { Icon, MenuItem, Menu, MenuDivider } from "@blueprintjs/core";
+import { Icon, MenuItem, Menu, MenuDivider, Toaster } from "@blueprintjs/core";
 import { copyToClipboard } from "./helper";
 import { referenceMenuItem } from "./tabReference";
 import {
@@ -26,6 +26,7 @@ import { closeTab, openTab, type TabMotion } from "./tabMotion";
 
 let root: ReactDOM.Root | null = null;
 let el: HTMLElement | null = null;
+let copyNotices: Toaster | null = null;
 let themeObserver: MutationObserver | null = null;
 let themeQuery: MediaQueryList | null = null;
 let themeFrame = 0;
@@ -235,7 +236,19 @@ export function renderHorizontalApp(tabs: Tab[], currentTab: Tab | undefined, pa
     return;
   }
   scheduleThemeSync();
-  root!.render(<TabStrip tabs={tabs} currentTab={currentTab} paneId={paneId} />);
+  // All panes share this toaster. The topbar root outlives the menu and unmounts on unload.
+  root!.render(<>
+    <TabStrip tabs={tabs} currentTab={currentTab} paneId={paneId} />
+    <Toaster position="bottom" ref={ref => { copyNotices = ref; }} />
+  </>);
+}
+
+function notifyMissingPage() {
+  copyNotices?.show({
+    intent: "warning",
+    icon: "warning-sign",
+    message: <span role="alert">Page not found. Nothing was copied.</span>,
+  }, "missing-page");
 }
 
 function openInSidebar(uid: string) {
@@ -256,7 +269,7 @@ function TabContextMenu({ tab, count, paneId }: { tab: Tab; count: number; paneI
       {/* Resolved from the UID when chosen, never from a captured position. */}
       <MenuItem text="Close to the Right" onClick={() => removeTabsToTheRightOf(tab.uid, paneId)} disabled={!hasTabsToTheRightOf(tab.uid, paneId)} />
       <MenuDivider />
-      <MenuItem {...referenceMenuItem(tab, copyToClipboard)} />
+      <MenuItem {...referenceMenuItem(tab, copyToClipboard, notifyMissingPage)} />
       <MenuItem text="Open in Sidebar" onClick={() => openInSidebar(tab.uid)} />
       <MenuDivider />
       <MenuItem text={tab.pin ? "Unpin" : "Pin"} onClick={() => toggleTabPin(tab.uid, paneId)} />

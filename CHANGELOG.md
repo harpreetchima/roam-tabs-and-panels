@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **Copy Page Reference** uses the current title even if the page was renamed while the tab menu was open. If Roam can no longer find the page, your clipboard stays unchanged.
+- **Copy Page Reference** uses the current title even if the page was renamed while the tab menu was open. If Roam can no longer find the page, you’ll see a warning and your clipboard will stay unchanged.
 
 ## 0.10.2 - 2026-12-16
 
