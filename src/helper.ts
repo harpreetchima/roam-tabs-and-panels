@@ -11,6 +11,7 @@ export const extension_helper = {
   },
   uninstall(): Promise<void> {
     if (uninstalling) return uninstalling;
+    if (!uninstalls.length) return Promise.resolve();
     // Detach this lifecycle's callbacks before awaiting any of them. A later
     // onload may register its own callbacks in the same module instance.
     const pending = uninstalls.slice().reverse();

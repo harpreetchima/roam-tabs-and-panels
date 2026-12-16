@@ -26,31 +26,42 @@ function frames(tab: HTMLElement): [Keyframe, Keyframe] {
   ];
 }
 
-// The label and close button stay hidden while the tab is too narrow to read. The
-// open end of each fade is the element's own opacity (a resting close button is 0).
-function fade(tab: HTMLElement, opening: boolean) {
-  const frames = opening ? [{opacity: 0, offset: 0}, {opacity: 0, offset: 0.35}] : [{opacity: 0, offset: 0.5}, {opacity: 0, offset: 1}];
-  for (const child of Array.from(tab.children)) child.animate(frames, {duration: DURATION, fill: opening ? "none" : "forwards"});
+export type TabMotion = { finished: Promise<void>; cancel: () => void };
+
+// Treat the label and button fades, width animation and scroll follow as one
+// operation. A closing tab is a disposable copy; an opening tab belongs to React.
+function play(tab: HTMLElement, opening: boolean, update: () => void): TabMotion {
+  const [collapsed, resting] = frames(tab);
+  // Resolve the selected tab's width before fading its copy out.
+  if (!opening) tab.classList.remove("roam-tab-active");
+  const timing: KeyframeAnimationOptions = {duration: DURATION, fill: opening ? "none" : "forwards"};
+  const fade = opening ? [{opacity: 0, offset: 0}, {opacity: 0, offset: 0.35}] : [{opacity: 0, offset: 0.5}, {opacity: 0, offset: 1}];
+  const children = Array.from(tab.children, child => child.animate(fade, timing));
+  const motion = tab.animate(opening ? [collapsed, resting] : [resting, collapsed], {...timing, easing: EASING});
+  let frame = 0;
+  function follow() {
+    update();
+    if (motion.playState === "running") frame = requestAnimationFrame(follow);
+  }
+  if (opening) frame = requestAnimationFrame(follow);
+  function cleanup() {
+    cancelAnimationFrame(frame);
+    children.forEach(child => child.cancel());
+    if (!opening) tab.remove();
+  }
+  const finished = motion.finished.then(() => {
+    cleanup();
+    update();
+  }, cleanup);
+  return { finished, cancel: () => motion.cancel() };
 }
 
-// `follow` runs on every frame and once more at the end: the strip uses it to keep
-// the active tab in view while its scroll width changes.
-export function openTab(tab: HTMLElement, follow: () => void): Animation | undefined {
-  if (still()) return;
-  const [collapsed, resting] = frames(tab);
-  fade(tab, true);
-  const motion = tab.animate([collapsed, resting], {duration: DURATION, easing: EASING});
-  const frame = () => {
-    follow();
-    if (motion.playState === "running") requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
-  motion.onfinish = follow;
-  return motion;
+export function openTab(tab: HTMLElement, follow: () => void): TabMotion | undefined {
+  if (!still()) return play(tab, true, follow);
 }
 
 // `tab` is the node React removed; its copy goes in before `next` (the end, if null).
-export function closeTab(tab: HTMLElement, strip: HTMLElement, next: Element | null, done: () => void): Animation | undefined {
+export function closeTab(tab: HTMLElement, strip: HTMLElement, next: Element | null, done: () => void): TabMotion | undefined {
   if (still()) return;
   const ghost = tab.cloneNode(true) as HTMLElement;
   // Appearance only: no tab semantics, no focus stop, no pointer or drop target.
@@ -60,15 +71,5 @@ export function closeTab(tab: HTMLElement, strip: HTMLElement, next: Element | n
   ghost.setAttribute("aria-hidden", "true");
   ghost.setAttribute("inert", "");
   strip.insertBefore(ghost, next);
-  const [collapsed, resting] = frames(ghost);
-  // The selected look was just resolved, so dropping it now fades it out while the
-  // next tab takes over.
-  ghost.classList.remove("roam-tab-active");
-  fade(ghost, false);
-  const motion = ghost.animate([resting, collapsed], {duration: DURATION, easing: EASING, fill: "forwards"});
-  motion.onfinish = () => {
-    ghost.remove();
-    done();
-  };
-  return motion;
+  return play(ghost, false, done);
 }

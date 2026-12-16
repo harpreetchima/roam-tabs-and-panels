@@ -72,6 +72,7 @@ const FOCUS_HOLD_MS = 1500;
 const RELABEL_MS = 100;
 let searchPick: SearchPick | undefined;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
+const searchRetries = new Set<() => void>();
 let restoring: Restore | undefined;
 let focusHold: { paneId: string; until: number } | undefined;
 let stopSearchPicks = () => {};
@@ -320,6 +321,7 @@ function resetNavigationQueue() {
 
 function resetSearchRouting() {
   clearSearchPick();
+  for (const cancel of searchRetries) cancel();
   endRestore();
   focusHold = undefined;
 }
@@ -350,7 +352,7 @@ export function stopConfig() {
 
 export async function disposeConfig() {
   stopConfig();
-  await Promise.all([flushOnStop, flushTabs(), ...settingWrites.values()]);
+  await Promise.all([flushOnStop, flushTabs().catch(report), ...settingWrites.values()]);
 }
 
 export function loadTabsFromSettings(): Workspace { return state; }
@@ -772,6 +774,20 @@ function onSearchPick({modified, texts, newTabPane, blockUid}: SearchGesture) {
   }, SAME_ROUTE_MS);
 }
 
+// Settle pending lookups on unload, even if the next load opens the same UID.
+function waitForSearchPage() {
+  return new Promise<boolean>(resolve => {
+    const cancel = () => finish(false);
+    const timer = setTimeout(() => finish(true), 100);
+    function finish(retry: boolean) {
+      clearTimeout(timer);
+      searchRetries.delete(cancel);
+      resolve(retry);
+    }
+    searchRetries.add(cancel);
+  });
+}
+
 async function routeSearch(pick: SearchPick, uid: string, newTab: boolean) {
   // Roam can focus an editor in its native window (a new page's first block) while the
   // graph catches up below; that must not take focus from the pane Search targets.
@@ -783,8 +799,7 @@ async function routeSearch(pick: SearchPick, uid: string, newTab: boolean) {
   let entity = load();
   // A page created from Search can reach the route just before the graph has it.
   for (let tries = 0; !entity && tries < 10; tries++) {
-    await new Promise(resolve => setTimeout(resolve, 100));
-    if (!alive || routeUid !== uid) return;
+    if (!(await waitForSearchPage()) || !alive || routeUid !== uid) return;
     entity = load();
   }
   const pane = paneById(state, pick.paneId);

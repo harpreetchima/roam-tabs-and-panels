@@ -7,6 +7,7 @@
 - Tabs now follow navigation in offline graphs. Opening a page gives it a tab, and following a link updates the active tab's title.
 - Offline graphs remember your open tabs and split panels when you reload Roam.
 - In offline graphs, choosing a Find or Create result in a split panel keeps Daily Notes open in the left panel.
+- Disabling or reloading Tabs and Panels clears the tab bars and split panels even when Roam has already closed the editor. Closing a split restores the previous column layout.
 
 ## 0.10.1
 

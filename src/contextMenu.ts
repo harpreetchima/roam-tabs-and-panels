@@ -20,7 +20,8 @@ export function showTabContextMenu(
 export function closeTabContextMenu() {
   if (!owner) return;
   owner = null;
-  ContextMenu.hide();
+  try { ContextMenu.hide(); }
+  catch (error) { console.error("Tabs and Panels: could not close the menu", error); }
 }
 
 /** Close a menu whose tab or layout no longer exists. */

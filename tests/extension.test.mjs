@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import test from "node:test";
 
 // Exercise the build Roam loads. Unload before the first render tick to keep these
@@ -32,6 +33,39 @@ function graph({ type = "offline", uid = "owner", admin = false } = {}) {
   };
   return { saved, local, commands, panels, extensionAPI };
 }
+
+test("an unload supersedes a load before setup begins", async () => {
+  const host = graph();
+  await Promise.all([extension.onload(host), extension.onunload()]);
+  assert.equal(host.commands.length, 0);
+  assert.equal(getEventListeners(window, "hashchange").length, 0);
+});
+
+test("overlapping loads install just one navigation handler", async () => {
+  const first = graph();
+  const latest = graph();
+  await Promise.all([extension.onload(first), extension.onload(latest)]);
+  assert.equal(first.panels.length, 0);
+  assert.equal(latest.panels.length, 1);
+  assert.equal(getEventListeners(window, "hashchange").length, 1);
+  await extension.onunload();
+  assert.equal(getEventListeners(window, "hashchange").length, 0);
+});
+
+test("a load waiting on a slow final write cannot outlive a later unload", async () => {
+  const previous = graph();
+  const write = Promise.withResolvers();
+  previous.extensionAPI.settings.set = () => write.promise;
+  await extension.onload(previous);
+  const unloading = extension.onunload();
+  const next = graph();
+  const loading = extension.onload(next);
+  const last = extension.onunload();
+  write.resolve();
+  await Promise.all([unloading, loading, last]);
+  assert.equal(next.panels.length, 0);
+  assert.equal(getEventListeners(window.navigation, "currententrychange").length, 0);
+});
 
 test("offline tabs and splits survive a reload with no user UID or sharing role", async () => {
   const host = graph();

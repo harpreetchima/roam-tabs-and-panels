@@ -3,21 +3,13 @@ import type { Tab } from "../type";
 import { attachPaneRouter } from "./router";
 import type { LinkOpen } from "../links";
 import { parseRoamRoute } from "../routes";
+import { rememberEditor, type Editor } from "./editor";
 
-type Editor = {blockUid: string; selection: {start: number; end: number}};
 type Position = {top: number; editor?: Editor};
 const positions = new Map<string, Map<string, Position>>();
 const mounted = new Map<string, ReturnType<typeof mountView>>();
 const controllers = new Set<EmbeddedPage>();
 let stopNativeRestore = () => {};
-
-function rememberEditor(el: HTMLTextAreaElement): Editor | undefined {
-  const focused = window.roamAlphaAPI.ui.getFocusedBlock();
-  const uid = focused?.["block-uid"] && el.id.endsWith("-" + focused["block-uid"])
-    ? focused["block-uid"] : el.closest<HTMLElement>(".roam-block-container[data-block-uid]")?.dataset.blockUid || el.id.slice(-9);
-  if (!uid || !el.id.endsWith("-" + uid)) return;
-  return {blockUid: uid, selection: {start: el.selectionStart, end: el.selectionEnd}};
-}
 
 // Roam commits the editor DOM after its render call resolves. Restore only inside
 // the new window, and give up on a fresh user gesture or a bounded timeout.
@@ -84,7 +76,12 @@ function mountView(id: string, root: HTMLElement, scroller: HTMLElement, leaf: H
     return {top: scroller.scrollTop, editor};
   }
   let rendered = "";
-  const checkpoint = () => { if (view && rendered === view) saved.set(view, capture()); };
+  function checkpoint() {
+    if (!view || rendered !== view) return;
+    // Losing a scroll position must never prevent the pane from being released.
+    try { saved.set(view, capture()); }
+    catch (error) { console.error("Tabs and Panels: could not save the pane position", error); }
+  }
   const renderer = createEmbeddedPage(leaf, () => composing || !!pointers.size || leaf.contains(document.activeElement), () => {
     if (rendered === view) return;
     rendered = view;
@@ -195,7 +192,15 @@ export function forgetPositions(ids: string[]) {
 
 export async function disposeSplitViews() {
   stopNativeRestore();
-  for (const view of Array.from(mounted.values())) void view.dispose();
-  await Promise.all([...controllers].map(c => c.dispose()));
+  stopNativeRestore = () => {};
+  // React may have started some unmounts already. Wait for every native
+  // controller, including any whose pane cleanup was interrupted.
+  const pending = Array.from(mounted.values(), async view => view.dispose());
+  mounted.clear();
+  for (const controller of controllers) pending.push(controller.dispose());
+  const results = await Promise.allSettled(pending);
   positions.clear();
+  for (const result of results) {
+    if (result.status === "rejected") console.error("Tabs and Panels: pane cleanup failed", result.reason);
+  }
 }
