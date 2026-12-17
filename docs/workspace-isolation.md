@@ -1,6 +1,6 @@
 # Keep collaborator workspaces separate across Roam graphs
 
-Under review
+Completed · Unreleased
 
 Prepared by Codex · Updated 2026-12-17
 
@@ -50,7 +50,7 @@ Two graphs and two accounts can alternate in one browser without inheriting one 
 
 ### Current state
 
-Inspected `harpreetchima/roam-tabs-and-panels` at `main` (`536363d`, 2026-12-17). Implement on `chima/1593-address-security-review-feedback`. [PR #19](https://github.com/harpreetchima/roam-tabs-and-panels/pull/19) established offline persistence. Follow [CI](../.github/workflows/ci.yml). The requested endpoint is an open extension PR. Merge, release and changes to the Depot submission are separate decisions.
+Inspected `harpreetchima/roam-tabs-and-panels` at `main` (`536363d`, 2026-12-17). [PR #19](https://github.com/harpreetchima/roam-tabs-and-panels/pull/19) established offline persistence. [PR #21](https://github.com/harpreetchima/roam-tabs-and-panels/pull/21) implements this plan on `chima/1593-address-security-review-feedback`. Follow [CI](../.github/workflows/ci.yml). Release and changes to the Depot submission remain separate decisions.
 
 ### Architecture and contracts
 
@@ -83,7 +83,9 @@ No data conversion or release in this PR. A future release should call out the o
 - Codex reproduced both of Neon’s additional write paths in fixtures. A rejected save followed by failed startup wrote once to the next graph. An old settings callback could publish visitor tabs to it. Guard both paths and keep the existing save queue.
 - Neon raised an Auto-Focus overwrite concern. Roam documents that non-admin writes on an owner-installed extension have no effect. No cross-user overwrite was established. Keep that preference unchanged. Let Roam save its built-in **Collaborator Tabs** switch once, as documented.
 - Both reviews raised plaintext storage. Harpreet chose to save IDs and layout for encrypted collaborator workspaces and look up labels in Roam. Codex verified changed page and block labels on reload using a development build with simulated Roam data. A separate four-process check using Node’s file-backed Web Storage preserved the first graph’s split across visits to a second graph and a second account.
-- 2026-12-17 · S1–S5 implemented in [ba4b6b2](https://github.com/harpreetchima/roam-tabs-and-panels/commit/ba4b6b28ae9825997c91485e353a62352e41e59b). Clean production build, typecheck, all 39 tests and artifact checks passed locally on Node 26.13.1. The extended suite had 14 failures against the base, including assertions for the revised route contract. Live shared graphs remain untested. The next decision is PR review.
+- 2026-12-17 · S1–S5 implemented in [ba4b6b2](https://github.com/harpreetchima/roam-tabs-and-panels/commit/ba4b6b28ae9825997c91485e353a62352e41e59b). Clean production build, typecheck, all 39 tests and artifact checks passed locally on Node 26.13.1. The extended suite had 14 failures against the base, including assertions for the revised route contract.
+- 2026-12-17 · [Live Chrome verification](https://github.com/harpreetchima/roam-tabs-and-panels/pull/21) on a shared, unencrypted graph confirmed the collaborator’s split, pin and history survived a refresh. The two developer installs had separate settings, so the collaborator’s test preference was set independently. A graph-wide install and live encrypted graph remain untested.
+- 2026-12-17 · Keep owner workspace sync and existing privacy controls unchanged for this submission. The encrypted-graph change applies to collaborator browser saves.
 
 ### References
 
