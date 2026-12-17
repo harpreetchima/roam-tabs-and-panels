@@ -83,6 +83,7 @@ No data conversion or release in this PR. A future release should call out the o
 - Codex reproduced both of Neon’s additional write paths in fixtures. A rejected save followed by failed startup wrote once to the next graph. An old settings callback could publish visitor tabs to it. Guard both paths and keep the existing save queue.
 - Neon raised an Auto-Focus overwrite concern. Roam documents that non-admin writes on an owner-installed extension have no effect. No cross-user overwrite was established. Keep that preference unchanged. Let Roam save its built-in **Collaborator Tabs** switch once, as documented.
 - Both reviews raised plaintext storage. Harpreet chose to save IDs and layout for encrypted collaborator workspaces and look up labels in Roam. Codex verified changed page and block labels on reload using a development build with simulated Roam data. A separate four-process check using Node’s file-backed Web Storage preserved the first graph’s split across visits to a second graph and a second account.
+- 2026-12-17 · S1–S5 implemented in [ba4b6b2](https://github.com/harpreetchima/roam-tabs-and-panels/commit/ba4b6b28ae9825997c91485e353a62352e41e59b). Clean production build, typecheck, all 39 tests and artifact checks passed locally on Node 26.13.1. The extended suite had 14 failures against the base, including assertions for the revised route contract. Live shared graphs remain untested. The next decision is PR review.
 
 ### References
 
