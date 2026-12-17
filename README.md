@@ -87,7 +87,11 @@ To try changes before they reach Roam Depot, load the latest build from `main`:
 | --- | --- |
 | **Auto-Focus New Tabs** | On by default. Switch immediately to tabs opened with `Ctrl/Cmd + click` or middle-click; turn off to open them in the background. |
 | **Initial Tabs for Visitors** *(Admin)* | Preload a default set of pages for collaborators and public graph visitors. |
-| **Collaborator Tabs** *(Admin)* | Allow collaborators to save their own open tabs locally in their browser. |
+| **Collaborator Tabs** *(Admin)* | Allow signed-in collaborators to save tabs, panels and history in this browser, separately for each graph and account. |
+
+On unencrypted graphs, saved collaborator workspaces can include page titles and short excerpts from blocks. On **encrypted graphs**, the browser saves page and block IDs, pins, panel layout and history by ID. Tabs and Panels looks up labels in Roam when you reopen the graph. The graph name, account ID and workspace metadata remain readable in browser storage.
+
+Turning off **Collaborator Tabs** stops the extension from restoring or saving these workspaces on the next load. It leaves existing browser data in place.
 
 ### Command Palette (`Cmd/Ctrl + P`)
 

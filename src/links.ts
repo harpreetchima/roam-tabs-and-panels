@@ -104,7 +104,9 @@ export function linkUid(item: Element, explicit: boolean, zoomedUid: ZoomedUid):
   }
   if (item.matches(".rm-block-ref")) return explicit ? item.getAttribute("data-uid") || undefined : undefined;
   if (item.matches(".rm-ref-page-view-title, .rm-pages-title-text, .starred-pages .page")) {
-    return hashUid(item.closest("a[href]")?.getAttribute("href")) || pageUid(item.textContent.trim());
+    // A foreign graph can have a page with the very same title.
+    const href = item.closest("a[href]")?.getAttribute("href");
+    return href && href !== "#" ? hashUid(href) : pageUid(item.textContent.trim());
   }
   if (item.matches(".rm-zoom-item")) return breadcrumbUid(item, zoomedUid);
   if (item instanceof HTMLElement && item.matches(SEARCH_ROW)) return pageUid(searchPageTitle(item)) || searchBlockUid(item);

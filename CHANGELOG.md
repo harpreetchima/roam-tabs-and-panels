@@ -2,6 +2,18 @@
 
 ## [Unreleased](https://github.com/harpreetchima/roam-tabs-and-panels/compare/v0.10.3...main)
 
+**If you use Collaborator Tabs**, you may need to reopen your tabs once after updating. Earlier versions shared a browser storage entry with Roam Tabs. Tabs and Panels leaves that entry untouched and starts with the current graph’s visitor defaults and active page.
+
+### Fixed
+
+- Following a link to another graph no longer replaces or clears your active tab, even when a hosted graph and an offline graph have the same name.
+
+### Security
+
+- **Collaborator Tabs** keeps tabs, split panels and history separate for each graph and account in the same browser. Opening one graph can no longer restore or overwrite another graph’s saved workspace.
+- Switching graphs no longer lets a failed save or an old settings panel write tabs to the next graph.
+- On encrypted graphs, **Collaborator Tabs** saves page and block IDs, pins, layout and history by ID. It looks up labels in Roam when you return, keeping page titles and block excerpts out of new browser saves.
+
 ## 0.10.3 - 2026-12-16
 
 ### Fixed
