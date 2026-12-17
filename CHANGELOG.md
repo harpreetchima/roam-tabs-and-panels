@@ -1,6 +1,17 @@
 # Changelog
 
-## [Unreleased](https://github.com/harpreetchima/roam-tabs-and-panels/compare/v0.10.2...main)
+## [Unreleased](https://github.com/harpreetchima/roam-tabs-and-panels/compare/v0.10.3...main)
+
+## 0.10.3 - 2026-12-16
+
+### Fixed
+
+- **Copy Page Reference** uses the new title if the page was renamed while the tab menu was open.
+- If Roam can’t find the page, **Copy Page Reference** warns you and leaves your clipboard unchanged.
+- If copying a page or block reference fails, Tabs and Panels tries once more and restores your text selection. If both attempts fail, you’ll see a warning.
+- If you try again and copying still fails, the warning’s five-second timer starts over.
+
+[Compare 0.10.2 and 0.10.3](https://github.com/harpreetchima/roam-tabs-and-panels/compare/v0.10.2...v0.10.3)
 
 ## 0.10.2 - 2026-12-16
 

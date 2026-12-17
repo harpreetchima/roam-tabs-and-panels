@@ -5,7 +5,7 @@ import test from "node:test";
 // Exercise the build Roam loads. Unload before the first render tick to keep these
 // lifecycle and storage tests independent of the browser's layout engine.
 globalThis.window = Object.assign(new EventTarget(), {
-  React: {}, Blueprint: { Core: {}, Select: {} }, navigation: new EventTarget(),
+  React: { createRef: () => ({ current: null }) }, Blueprint: { Core: {}, Select: {} }, navigation: new EventTarget(),
 });
 globalThis.document = new EventTarget();
 globalThis.cancelAnimationFrame = () => {};
