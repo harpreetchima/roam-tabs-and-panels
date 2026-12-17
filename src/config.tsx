@@ -76,7 +76,9 @@ const searchRetries = new Set<() => void>();
 let restoring: Restore | undefined;
 let focusHold: { paneId: string; until: number } | undefined;
 let stopSearchPicks = () => {};
-let tabStorage = { key: "", fallbackKey: "", useSettings: false };
+type TabStorage = { key: string; fallbackKey: string; useSettings: boolean; idsOnly?: boolean };
+let tabStorage: TabStorage = { key: "", fallbackKey: "", useSettings: false };
+let workspaceIsCurrent = () => false;
 const metrics = { renders: 0, writes: 0, navigations: 0, lookups: 0 };
 
 function report(error: unknown) {
@@ -96,21 +98,32 @@ function readSavedState() {
   if (useSettings) {
     return (key && API.settings.get(key)) || (fallbackKey && API.settings.get(fallbackKey));
   }
-  if (key && preferences[Keys.ClientCanSaveConfig]) {
+  if (key) {
     try {
       const saved = localStorage.getItem(key);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const workspace = JSON.parse(saved);
+        if (Array.isArray(workspace?.panes) || Array.isArray(workspace?.tabs)) return workspace;
+      }
     } catch (error) { report(error); }
   }
   return API.settings.get(Keys.ClientConfig);
 }
 
-function canPersist(): boolean {
-  return !!tabStorage.key && (tabStorage.useSettings || !!preferences[Keys.ClientCanSaveConfig]);
+// Roam decrypts labels for display. Keep them out of browser storage, including
+// the native tab mirror and closed tabs in panel history. New fields must opt in.
+const WORKSPACE_METADATA = [
+  "version", "panes", "nativePaneId", "focusedPaneId", "tabs", "activeTab",
+  "id", "activeUid", "fr", "history", "historyIndex",
+  "uid", "blockUid", "pageUid", "pin", "scrollTop",
+];
+
+function serializeTabs(snapshot: CacheTab, target: TabStorage) {
+  return target.idsOnly ? JSON.stringify(snapshot, WORKSPACE_METADATA) : JSON.stringify(snapshot);
 }
 
 function scheduleSave() {
-  if (!canPersist()) return;
+  if (!tabStorage.key) return;
   pendingSave = state;
   clearTimeout(saveTimer);
   saveTimer = undefined;
@@ -125,7 +138,7 @@ function writeLocalSnapshot() {
   const snapshot = pendingSave;
   if (!snapshot || tabStorage.useSettings) return;
   pendingSave = undefined;
-  const serialized = JSON.stringify(snapshot);
+  const serialized = serializeTabs(snapshot, tabStorage);
   if (serialized === lastSaved) return;
   try {
     localStorage.setItem(tabStorage.key, serialized);
@@ -151,7 +164,7 @@ export function flushTabs(): Promise<void> {
     while (pendingSave) {
       const snapshot = pendingSave;
       pendingSave = undefined;
-      const serialized = JSON.stringify(snapshot);
+      const serialized = serializeTabs(snapshot, target);
       if (serialized === lastSaved) continue;
       try {
         if (target.useSettings) await api.settings.set(target.key, snapshot);
@@ -186,8 +199,7 @@ function renderAppForConfig() {
 }
 
 function commit(next: Workspace) {
-  if (!alive) return;
-  if (next === state) return;
+  if (next === state || !workspaceIsCurrent()) return;
   if (next.focusedPaneId !== state.focusedPaneId) cancelNewTabSearch();
   state = next;
   scheduleSave();
@@ -233,6 +245,10 @@ function AutoFocusSwitch() {
 }
 
 export function initConfig(extensionAPI: RoamExtensionAPI) {
+  // A failed final save belongs to the previous load, even if reading the
+  // new graph's settings throws and immediately triggers another unload.
+  pendingSave = undefined;
+  flushOnStop = undefined;
   API = extensionAPI;
   alive = true;
   navigationVersion++;
@@ -242,25 +258,46 @@ export function initConfig(extensionAPI: RoamExtensionAPI) {
   resetSearchRouting();
   stopSearchPicks();
   stopSearchPicks = trackSearchPicks(onSearchPick, onSearchOther);
-  preferences = {};
-  for (const key of Object.values(Keys)) preferences[key] = API.settings.get(key);
+  preferences = {
+    [Keys.AutoFocusNewTab]: API.settings.get(Keys.AutoFocusNewTab),
+    [Keys.ClientCanSaveConfig]: API.settings.get(Keys.ClientCanSaveConfig),
+  };
   const { graph, user } = window.roamAlphaAPI;
+  const type = graph?.type;
+  const name = graph?.name;
   const uid = user?.uid?.();
   // A local graph has no sharing roles. Its extension settings are scoped to
   // the graph, so its workspace can survive a missing or changed user UID.
-  const offline = graph?.type === "offline";
-  const hostedAdmin = !offline && (user?.isAdmin?.() ?? false);
+  const offline = type === "offline";
+  const hostedAdmin = type === "hosted" && user?.isAdmin?.();
+  // Bind callbacks to this load, including the interval before unload when
+  // Roam may already be reporting a different graph or signed-in user.
+  const isCurrent = () => {
+    const current = window.roamAlphaAPI;
+    return alive && API === extensionAPI && current?.graph?.type === type && current?.graph?.name === name &&
+      (offline || current.user?.uid?.() === uid);
+  };
+  workspaceIsCurrent = isCurrent;
   const personalKey = uid ? `${Keys.Tabs}-${uid}` : "";
-  tabStorage = offline
-    ? { key: Keys.Tabs, fallbackKey: personalKey, useSettings: true }
-    : hostedAdmin
-      ? { key: personalKey, fallbackKey: Keys.Tabs, useSettings: true }
-      : { key: uid ? `${Keys.ClientConfig}-${uid}` : "", fallbackKey: "", useSettings: false };
+  if (offline) {
+    tabStorage = { key: Keys.Tabs, fallbackKey: personalKey, useSettings: true };
+  } else if (hostedAdmin) {
+    tabStorage = { key: personalKey, fallbackKey: Keys.Tabs, useSettings: true };
+  } else {
+    // The old ClientConfig-<uid> entry may belong to another graph or Roam Tabs.
+    // Never read, migrate or delete it. An empty key disables reads and writes.
+    const key = type === "hosted" && isClientCanSaveConfig() && name?.trim() && uid?.trim()
+      ? `tabs-and-panels:${type}:${encodeURIComponent(name)}:${encodeURIComponent(uid)}`
+      : "";
+    tabStorage = { key, fallbackKey: "", useSettings: false, idsOnly: !!key && graph.isEncrypted };
+  }
   const saved = readSavedState();
   state = normalizeWorkspace(saved);
+  if (tabStorage.idsOnly && saved) {
+    // History targets are relabeled on demand by paneHistory.
+    state = mirror(state.panes.map(pane => relabel(pane, pullRoute)), state.focusedPaneId);
+  }
   lastSaved = JSON.stringify(saved);
-  pendingSave = undefined;
-  flushOnStop = undefined;
   if (saved && (saved.version !== 2 || saved.panes?.[0]?.id !== state.nativePaneId)) scheduleSave();
   window.addEventListener("pagehide", flushOnPageHide);
   window.addEventListener("beforeunload", flushOnPageHide);
@@ -268,7 +305,7 @@ export function initConfig(extensionAPI: RoamExtensionAPI) {
   for (const key of Object.keys(metrics) as (keyof typeof metrics)[]) metrics[key] = 0;
 
   const add = (label: string, callback: () => void) => API.ui.commandPalette.addCommand({
-    label, callback: () => { if (alive) callback(); },
+    label, callback: () => { if (isCurrent()) callback(); },
   });
   add("Tabs and Panels: Toggle Auto-Focus New Tabs", () => setPreference(Keys.AutoFocusNewTab, !isAutoFocusNewTab()));
   add("Tabs and Panels: Switch Tab...", () => globalSwitchCommandOperator.open());
@@ -290,13 +327,17 @@ export function initConfig(extensionAPI: RoamExtensionAPI) {
       ...(hostedAdmin ? [
         { id: "Client", name: "Initial Tabs for Visitors", description: "Set initial tabs for collaborators and visitors",
           action: { type: "reactComponent" as const, component: () => <ClientConfig
-            selected={normalizeWorkspace(API.settings.get(Keys.ClientConfig)).tabs.map(tab => ({value: tab.uid, label: tab.title}))}
+            selected={normalizeWorkspace(extensionAPI.settings.get(Keys.ClientConfig)).tabs.map(tab => ({value: tab.uid, label: tab.title}))}
             onSave={pages => {
+              if (!isCurrent()) return;
               const tabs = pages.map(page => ({uid: page.value, blockUid: page.value, title: page.label, pin: false}));
               writeSetting(Keys.ClientConfig, normalizeWorkspace({tabs}));
             }} /> } },
-        { id: Keys.ClientCanSaveConfig, name: "Collaborator Tabs", description: "Allow collaborators to keep their tabs in this browser.",
-          action: { type: "switch" as const, onChange: (event: {target: {checked: boolean}}) => setPreference(Keys.ClientCanSaveConfig, event.target.checked) } },
+        { id: Keys.ClientCanSaveConfig, name: "Collaborator Tabs",
+          description: graph.isEncrypted
+            ? "Save panel layout, pins and page and block IDs in each collaborator’s browser. Titles and block text stay out of browser storage."
+            : "Save each collaborator’s tabs and history in their browser for this graph and account.",
+          action: { type: "switch" as const } },
       ] : []),
     ],
   });
@@ -358,7 +399,7 @@ export async function disposeConfig() {
 export function loadTabsFromSettings(): Workspace { return state; }
 /** Explicit new-tab opens select the new tab unless this is turned off. Default on. */
 export function isAutoFocusNewTab(): boolean { return preferences[Keys.AutoFocusNewTab] !== false; }
-export function isClientCanSaveConfig(): boolean { return !!preferences[Keys.ClientCanSaveConfig]; }
+export function isClientCanSaveConfig(): boolean { return preferences[Keys.ClientCanSaveConfig] === true; }
 
 export function saveAndRefreshTabs(tabs: Tab[], activeTab?: Tab) {
   const native = paneById(state);

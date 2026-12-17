@@ -2,6 +2,12 @@
 
 ## [Unreleased](https://github.com/harpreetchima/roam-tabs-and-panels/compare/v0.10.3...main)
 
+### Fixed
+
+- **Collaborator Tabs** now saves a separate workspace for each graph and account. Earlier versions shared a browser storage key with Roam Tabs. That data stays untouched, so collaborators may need to reopen their tabs once.
+- On encrypted graphs, **Collaborator Tabs** saves IDs and layout, then looks up labels in Roam when you return. New browser saves exclude page titles and block excerpts.
+- Following a link to another graph no longer changes your current tabs, even when a hosted graph and an offline graph have the same name.
+
 ## 0.10.3 - 2026-12-16
 
 ### Fixed

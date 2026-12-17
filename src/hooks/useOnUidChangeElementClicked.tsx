@@ -115,7 +115,8 @@ export function initNavigationTracking(
     const newTab = modifiedClick;
     if (newTab) consumedThisPress = true;
     clearIntent();
-    onNavigate(parseRoamRoute(hash)?.uid, newTab);
+    const route = parseRoamRoute(hash);
+    if (route) onNavigate(route.uid, newTab);
   };
 
   // Window capture runs ahead of every Roam listener, including document-level ones.
