@@ -18,7 +18,7 @@ import {
 } from "./config";
 import type { Tab } from "./type";
 import { TabIcon, type TabIconResolver } from "./TabIcon";
-import { closeTabContextMenu, showTabContextMenu } from "./contextMenu";
+import { closeTabContextMenu, onTabMenuKeyDown, showTabContextMenu } from "./contextMenu";
 import { insertionCaret, resolveTabInsert, resolveTabMove, type Placement } from "./tabOrder";
 import { isSplitResizing, onSplitResizeEnd } from "./split/resizeState";
 import { activeTabDrag, endTabDrag, registerStripDropHandler, startTabDrag } from "./split/edgeDrop";
@@ -271,26 +271,33 @@ function openInSidebar(uid: string) {
 
 type DropIndicator = { target?: string; placement: Placement; caret?: { uid: string; edge: Placement } };
 
+// Blueprint's default link without an href can take focus but won't activate
+// on Enter or Space. Use native buttons for all tab menu actions.
+function TabMenuItem(props: React.ComponentProps<typeof MenuItem>) {
+  return <MenuItem {...props} tagName="button" type="button" />;
+}
+
 function TabContextMenu({ tab, count, paneId }: { tab: Tab; count: number; paneId: string }) {
   return (
-    <Menu>
-      <MenuItem text="Split Right" onClick={() => splitRight(paneId, tab.uid)} />
+    <Menu onKeyDown={onTabMenuKeyDown}>
+      <TabMenuItem text="Split Right" onClick={() => splitRight(paneId, tab.uid)} />
       <MenuDivider />
-      <MenuItem text="Close" onClick={() => removeTab(tab.uid, paneId)} disabled={tab.pin} />
-      <MenuItem text="Close Others" onClick={() => removeOtherTabs(tab.uid, paneId)} disabled={count === 1} />
+      <TabMenuItem text="Close" onClick={() => removeTab(tab.uid, paneId)} disabled={tab.pin} />
+      <TabMenuItem text="Close Others" onClick={() => removeOtherTabs(tab.uid, paneId)} disabled={count === 1} />
       {/* Resolved from the UID when chosen, never from a captured position. */}
-      <MenuItem text="Close to the Right" onClick={() => removeTabsToTheRightOf(tab.uid, paneId)} disabled={!hasTabsToTheRightOf(tab.uid, paneId)} />
+      <TabMenuItem text="Close to the Right" onClick={() => removeTabsToTheRightOf(tab.uid, paneId)} disabled={!hasTabsToTheRightOf(tab.uid, paneId)} />
       <MenuDivider />
-      <MenuItem {...referenceMenuItem(tab, copyReference, notifyMissingPage)} />
-      <MenuItem text="Open in Sidebar" onClick={() => openInSidebar(tab.uid)} />
+      <TabMenuItem {...referenceMenuItem(tab, copyReference, notifyMissingPage)} />
+      <TabMenuItem text="Open in Sidebar" onClick={() => openInSidebar(tab.uid)} />
       <MenuDivider />
-      <MenuItem text={tab.pin ? "Unpin" : "Pin"} onClick={() => toggleTabPin(tab.uid, paneId)} />
+      <TabMenuItem text={tab.pin ? "Unpin" : "Pin"} onClick={() => toggleTabPin(tab.uid, paneId)} />
     </Menu>
   );
 }
 
-function openTabMenu(paneId: string, tab: Tab, count: number, left: number, top: number) {
-  showTabContextMenu(JSON.stringify([paneId, tab.uid]), <TabContextMenu paneId={paneId} tab={tab} count={count} />, { left, top });
+function openTabMenu(paneId: string, tab: Tab, count: number, left: number, top: number, keyboardTrigger?: HTMLElement) {
+  const menu = <TabContextMenu paneId={paneId} tab={tab} count={count} />;
+  showTabContextMenu(JSON.stringify([paneId, tab.uid]), menu, { left, top }, keyboardTrigger);
 }
 
 export function TabStrip({ tabs, currentTab, paneId, resolveIcon }: {
@@ -586,7 +593,7 @@ export function TabStrip({ tabs, currentTab, paneId, resolveIcon }: {
                   // Keyboard path to every tab action (pin/unpin, close others, ...).
                   event.preventDefault();
                   const rect = event.currentTarget.getBoundingClientRect();
-                  openTabMenu(paneId, tab, tabs.length, rect.left, rect.bottom);
+                  openTabMenu(paneId, tab, tabs.length, rect.left, rect.bottom, event.currentTarget);
                 }
               }}
               onDragStart={(event) => {

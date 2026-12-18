@@ -6,6 +6,7 @@
 
 ### Fixed
 
+- In the tab menu opened with `Shift + F10`, `Escape` returns focus to the same tab in the same panel. `Enter` and `Space` activate the focused menu item.
 - Following a link to another graph no longer replaces or clears your active tab, even when a hosted graph and an offline graph have the same name.
 
 ### Security

@@ -26,7 +26,8 @@ https://github.com/user-attachments/assets/20cf4b2a-6acf-4a2e-a769-3b8d0ec211b1
 - **Open in Right Sidebar:** `Shift + click` any tab.
 - **Tab menu:** Right-click any tab (or press `Shift + F10` when focused) for **Split Right**, **Close**, **Close Others**, **Close to the Right**, **Copy Page Reference** (**Copy Block Reference** on a block tab), **Open in Sidebar**, and **Pin / Unpin**.
 - **Quick Tab Switcher:** Run `Tabs and Panels: Switch Tab...` from the Command Palette (or bind a custom hotkey in **Settings → Hotkeys**) to filter open tabs in the active panel by typing, jump with `Enter`, or drag the `⋮⋮` handle to reorder tabs when unfiltered.
-- **Keyboard navigation:** Tab into the strip, move with `←` / `→` / `Home` / `End`, switch with `Enter` / `Space`, close unpinned tabs with `Delete` / `Backspace`, and open the tab menu with `Shift + F10`.
+- **Keyboard navigation:** Tab into the strip, move with `←` / `→` / `Home` / `End`, switch with `Enter` / `Space`, and close unpinned tabs with `Delete` / `Backspace`.
+- **Tab menu shortcuts:** Press `Shift + F10` on a tab. Use `Tab` or `Shift + Tab` to move between actions, `Enter` or `Space` to choose one, or `Escape` to return focus to the same tab.
 
 ---
 
